@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Receipt Box</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--tx:#1d1d1b;--mut:#6b6a64;--ac:#1d6b57;--acx:#fff;--bd:#e2e0d8;--warn:#b4531a;--bad:#a32d2d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171716;--card:#232321;--tx:#eeede8;--mut:#a09f98;--ac:#4fb59a;--acx:#10211c;--bd:#37362f;--warn:#e8985c;--bad:#ef8a8a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#171716;--card:#232321;--tx:#eeede8;--mut:#a09f98;--ac:#4fb59a;--acx:#10211c;--bd:#37362f;--warn:#e8985c;--bad:#ef8a8a;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+nav{display:flex;gap:6px;margin-bottom:14px}
+button,select,input,textarea{font:inherit;color:var(--tx)}
+.tab{flex:1;padding:10px;border:1px solid var(--bd);background:var(--card);border-radius:10px;cursor:pointer}
+.tab.on{background:var(--ac);color:var(--acx);border-color:var(--ac)}
+.btn{padding:10px 14px;border-radius:10px;border:1px solid var(--bd);background:var(--card);cursor:pointer}
+.btn.p{background:var(--ac);color:var(--acx);border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:130px}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
+input,select,textarea{width:100%;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg)}
+.mut{color:var(--mut);font-size:13px}.amt{font-weight:600;white-space:nowrap}
+.top{display:flex;justify-content:space-between;gap:8px}
+.pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--bd);margin:4px 4px 0 0}
+.pill.w{color:var(--warn);border-color:var(--warn)}.pill.b{color:var(--bad);border-color:var(--bad)}.pill.g{color:var(--ac);border-color:var(--ac)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}.stat b{display:block;font-size:24px}
+.bar{height:8px;background:var(--bd);border-radius:4px;margin:4px 0 10px}.bar i{display:block;height:100%;background:var(--ac);border-radius:4px}
+img.th{max-width:100%;max-height:220px;border-radius:8px;margin-top:8px;display:block}
+.hide{display:none}
+</style></head><body><main>
+<header><h1>Receipt Box</h1><button class="btn p" id="addBtn">+ Add receipt</button></header>
+<nav><button class="tab on" data-v="list">Receipts</button><button class="tab" data-v="dash">Dashboard</button><button class="tab" data-v="alerts">Deadlines</button></nav>
+
+<section id="form" class="card hide">
+<b id="ftitle">New receipt</b>
+<label>Receipt photo</label>
+<div class="row"><button class="btn" id="camBtn" type="button">📷 Take photo</button><button class="btn" id="upBtn" type="button">Upload image</button></div>
+<input type="file" id="cam" accept="image/*" capture="environment" class="hide">
+<input type="file" id="up" accept="image/*" class="hide">
+<img id="prev" class="th hide" alt="Receipt preview">
+<div class="row"><div><label>Store</label><input id="store" placeholder="AutoZone"></div>
+<div><label>Category</label><select id="cat"></select></div></div>
+<div class="row"><div><label>Date</label><input id="date" type="date"></div>
+<div><label>Total ($)</label><input id="amt" type="number" step="0.01" inputmode="decimal"></div>
+<div><label>Tax ($)</label><input id="tax" type="number" step="0.01" inputmode="decimal"></div></div>
+<label>Description / items</label><textarea id="desc" rows="2" placeholder="Oil and air filter"></textarea>
+<div class="row"><div><label>Payment method</label><select id="pay"><option>Credit card</option><option>Debit card</option><option>Cash</option><option>PayPal</option><option>Apple Pay</option><option>Other</option></select></div>
+<div><label>Tags (comma separated)</label><input id="tags" placeholder="gift, reimbursable"></div></div>
+<label>Notes</label><textarea id="notes" rows="2"></textarea>
+<div class="row"><div><label>Return deadline</label><input id="ret" type="date"></div>
+<div><label>Warranty length (months, 0 = none)</label><input id="wm" type="number" min="0" value="0" inputmode="numeric"></div>
+<div><label>Warranty product name</label><input id="wp" placeholder="Refrigerator"></div></div>
+<div class="row" style="margin-top:12px"><button class="btn p" id="save">Save</button><button class="btn" id="cancel">Cancel</button></div>
+</section>
+
+<section id="list">
+<div class="card"><input id="q" placeholder="Search store, description, notes, tags"><div class="row" style="margin-top:6px">
+<select id="fc"><option value="">All categories</option></select><select id="fy"><option value="">All years</option></select>
+<input id="pmin" type="number" placeholder="Min $"><input id="pmax" type="number" placeholder="Max $"></div>
+<div class="row" style="margin-top:8px"><button class="btn" id="csv">Export CSV</button><button class="btn" id="print">Print / PDF</button></div></div>
+<div id="items"></div></section>
+<section id="dash" class="hide"></section>
+<section id="alerts" class="hide"></section>
+</main>
+<script>
+const CATS=["Home & Repairs","Personal","Groceries & Food","Automotive","Electronics","Furniture & Appliances","Garden","Medical & Healthcare","Travel & Lodging","Entertainment & Recreation","Subscriptions & Services","Utilities & Bills","Pets","Insurance & Financial"];
+const $=id=>document.getElementById(id);
+let data=[],editId=null,photo="";
+try{data=JSON.parse(localStorage.getItem("rb")||"[]")}catch(e){data=[]}
+function persist(){try{localStorage.setItem("rb",JSON.stringify(data))}catch(e){alert("Storage is full. Export to CSV and delete old photos.")}}
+const money=n=>"$"+(+n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const esc=s=>String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const today=()=>new Date().toISOString().slice(0,10);
+const days=d=>Math.ceil((new Date(d+"T00:00:00")-new Date(today()+"T00:00:00"))/864e5);
+function addMonths(d,m){const x=new Date(d+"T00:00:00");x.setMonth(x.getMonth()+m);return x.toISOString().slice(0,10)}
+CATS.forEach(c=>{$("cat").add(new Option(c,c));$("fc").add(new Option(c,c))});
+function badges(r){let h="";
+ if(r.ret){const n=days(r.ret);h+=n<0?'<span class="pill b">Return window closed</span>':`<span class="pill ${n<=5?'w':'g'}">Return window open: ${n}d left</span>`}
+ if(r.wm>0){const e=addMonths(r.date,+r.wm),n=days(e);h+=n<0?`<span class="pill b">Warranty expired ${e}</span>`:`<span class="pill ${n<=30?'w':'g'}">Warranty to ${e}</span>`}
+ return h}
+function render(){
+ const yrs=[...new Set(data.map(r=>r.date.slice(0,4)))].sort().reverse(),cur=$("fy").value;
+ $("fy").innerHTML='<option value="">All years</option>'+yrs.map(y=>`<option ${y===cur?"selected":""}>${y}</option>`).join("");
+ const q=$("q").value.toLowerCase(),fc=$("fc").value,fy=$("fy").value,mn=$("pmin").value,mx=$("pmax").value;
+ const L=data.filter(r=>(!fc||r.cat===fc)&&(!fy||r.date.startsWith(fy))&&(mn===""||r.amt>=+mn)&&(mx===""||r.amt<=+mx)&&(!q||[r.store,r.desc,r.notes,r.tags,r.cat].join(" ").toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date));
+ $("items").innerHTML=L.length?L.map(r=>`<div class="card"><div class="top"><div><b>${esc(r.store)}</b><div class="mut">${esc(r.cat)} · ${r.date} · ${esc(r.pay)}</div></div><div class="amt">${money(r.amt)}</div></div>
+ ${r.desc?`<div>${esc(r.desc)}</div>`:""}${r.tax?`<div class="mut">Tax ${money(r.tax)}</div>`:""}${r.notes?`<div class="mut">${esc(r.notes)}</div>`:""}
+ ${(r.tags||"").split(",").filter(t=>t.trim()).map(t=>`<span class="pill">#${esc(t.trim())}</span>`).join("")}${badges(r)}
+ ${r.photo?`<img class="th" src="${r.photo}" alt="Receipt">`:""}
+ <div class="row" style="margin-top:8px"><button class="btn" onclick="edit('${r.id}')">Edit</button><button class="btn" onclick="del('${r.id}')">Delete</button></div></div>`).join(""):'<div class="card mut">No receipts yet. Tap “Add receipt”.</div>';
+ const tot=data.reduce((s,r)=>s+r.amt,0),by={};data.forEach(r=>by[r.cat]=(by[r.cat]||0)+r.amt);
+ const e=Object.entries(by).sort((a,b)=>b[1]-a[1]),mxv=e.length?e[0][1]:1;
+ $("dash").innerHTML=`<div class="stats"><div class="card stat"><span class="mut">Total receipts</span><b>${data.length}</b></div><div class="card stat"><span class="mut">Total spending</span><b>${money(tot)}</b></div></div><div class="card"><b>Spending by category</b><div style="margin-top:10px">${e.map(([c,v])=>`<div class="top"><span>${esc(c)}</span><span class="amt">${money(v)}</span></div><div class="bar"><i style="width:${v/mxv*100}%"></i></div>`).join("")||'<span class="mut">No data yet.</span>'}</div></div>`;
+ const A=[];data.forEach(r=>{if(r.ret&&days(r.ret)>=0)A.push([days(r.ret),r.store+": return by "+r.ret]);if(r.wm>0){const e=addMonths(r.date,+r.wm);if(days(e)>=0)A.push([days(e),(r.wp||r.store)+": warranty ends "+e])}});
+ A.sort((a,b)=>a[0]-b[0]);
+ $("alerts").innerHTML=A.length?A.map(a=>`<div class="card top"><span>${esc(a[1])}</span><span class="pill ${a[0]<=5?"w":"g"}">${a[0]}d</span></div>`).join(""):'<div class="card mut">No upcoming return or warranty deadlines.</div>'}
+function show(v){["list","dash","alerts"].forEach(s=>$(s).classList.toggle("hide",s!==v));document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.dataset.v===v))}
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{$("form").classList.add("hide");show(t.dataset.v)});
+["q","fc","fy","pmin","pmax"].forEach(i=>$(i).oninput=render);
+function openForm(r){editId=r?r.id:null;photo=r?r.photo||"":"";$("ftitle").textContent=r?"Edit receipt":"New receipt";
+ const v=r||{store:"",cat:CATS[0],date:today(),amt:"",tax:"",desc:"",pay:"Credit card",tags:"",notes:"",ret:"",wm:0,wp:""};
+ for(const k of["store","cat","date","amt","tax","desc","pay","tags","notes","ret","wm","wp"])$(k).value=v[k]??"";
+ $("prev").src=photo;$("prev").classList.toggle("hide",!photo);$("form").classList.remove("hide");$("form").scrollIntoView()}
+$("addBtn").onclick=()=>openForm();$("cancel").onclick=()=>$("form").classList.add("hide");
+window.edit=id=>openForm(data.find(r=>r.id===id));
+window.del=id=>{if(confirmDel(id)){}};
+let pend=null;function confirmDel(id){const b=document.querySelector(`button[onclick="del('${id}')"]`);if(pend===id){data=data.filter(r=>r.id!==id);persist();render();pend=null;return true}pend=id;b.textContent="Tap again to delete";setTimeout(()=>{pend=null;render()},3000);return false}
+$("camBtn").onclick=()=>$("cam").click();$("upBtn").onclick=()=>$("up").click();
+function load(f){if(!f)return;const img=new Image(),u=URL.createObjectURL(f);img.onload=()=>{const s=Math.min(1,900/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=img.width*s;c.height=img.height*s;c.getContext("2d").drawImage(img,0,0,c.width,c.height);photo=c.toDataURL("image/jpeg",.6);$("prev").src=photo;$("prev").classList.remove("hide");URL.revokeObjectURL(u)};img.src=u}
+$("cam").onchange=e=>load(e.target.files[0]);$("up").onchange=e=>load(e.target.files[0]);
+$("save").onclick=()=>{if(!$("store").value.trim()||!$("date").value||$("amt").value===""){alert("Store, date and total are required.");return}
+ const r={id:editId||Date.now().toString(36),photo};for(const k of["store","cat","date","desc","pay","tags","notes","ret","wp"])r[k]=$(k).value.trim();
+ r.amt=+$("amt").value;r.tax=+$("tax").value||0;r.wm=+$("wm").value||0;
+ data=editId?data.map(x=>x.id===editId?r:x):[r,...data];persist();$("form").classList.add("hide");render()};
+$("csv").onclick=()=>{const h=["Date","Store","Category","Total","Tax","Payment","Description","Tags","Notes","Return deadline","Warranty months"];
+ const q=s=>'"'+String(s??"").replace(/"/g,'""')+'"';
+ const t=[h.join(",")].concat(data.map(r=>[r.date,r.store,r.cat,r.amt,r.tax,r.pay,r.desc,r.tags,r.notes,r.ret,r.wm].map(q).join(","))).join("\n");
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download="receipts.csv";a.click()};
+$("print").onclick=()=>alert("To save as PDF, use the artifact's Export → PDF.");
+render();
+</script></body></html>
