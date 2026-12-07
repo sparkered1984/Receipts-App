@@ -28,6 +28,7 @@ input,select,textarea{width:100%;padding:9px;border:1px solid var(--bd);border-r
 .bar{height:8px;background:var(--bd);border-radius:4px;margin:4px 0 10px}.bar i{display:block;height:100%;background:var(--ac);border-radius:4px}
 img.th{max-width:100%;max-height:220px;border-radius:8px;margin-top:8px;display:block}
 .hide{display:none}
+@media print{html body{background:#fff;color:#000}header,nav,#form,#list>.card,button{display:none!important}.card{background:#fff;color:#000;border-color:#999;break-inside:avoid}.mut{color:#444}}
 </style></head><body><main>
 <header><h1>Receipt Box</h1><button class="btn p" id="addBtn">+ Add receipt</button></header>
 <nav><button class="tab on" data-v="list">Receipts</button><button class="tab" data-v="dash">Dashboard</button><button class="tab" data-v="alerts">Deadlines</button></nav>
@@ -67,13 +68,21 @@ img.th{max-width:100%;max-height:220px;border-radius:8px;margin-top:8px;display:
 const CATS=["Home & Repairs","Personal","Groceries & Food","Automotive","Electronics","Furniture & Appliances","Garden","Medical & Healthcare","Travel & Lodging","Entertainment & Recreation","Subscriptions & Services","Utilities & Bills","Pets","Insurance & Financial"];
 const $=id=>document.getElementById(id);
 let data=[],editId=null,photo="";
-try{data=JSON.parse(localStorage.getItem("rb")||"[]")}catch(e){data=[]}
-function persist(){try{localStorage.setItem("rb",JSON.stringify(data))}catch(e){alert("Storage is full. Export to CSV and delete old photos.")}}
+const ps=p=>!p?"":p.startsWith("data:")?p:"/api/photo/"+p;
+async function upPhoto(d){const r=await fetch("/api/photo",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({dataUrl:d})});if(!r.ok)throw new Error(await r.text());return (await r.json()).id}
+async function loadData(){
+ try{const r=await fetch("/api/data");if(r.status===401){location="/login";return}
+  const j=await r.json();data=Array.isArray(j.receipts)?j.receipts:[]}catch(e){alert("Can't reach the server.");return}
+ let old=[];try{old=JSON.parse(localStorage.getItem("rb")||"[]")}catch(e){}
+ if(!data.length&&old.length&&confirm("Move the "+old.length+" receipts saved in this browser into your account?")){
+  try{for(const r of old)if(r.photo&&r.photo.startsWith("data:"))r.photo=await upPhoto(r.photo);data=old;if(await persist())localStorage.removeItem("rb")}catch(e){alert("Move failed: "+e.message)}}
+ render()}
+async function persist(){try{const r=await fetch("/api/data",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({receipts:data})});if(r.status===401){location="/login";return false}if(!r.ok)throw 0;return true}catch(e){alert("Could not save to the server.");return false}}
 const money=n=>"$"+(+n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const today=()=>new Date().toISOString().slice(0,10);
+const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");const today=()=>ymd(new Date());
 const days=d=>Math.ceil((new Date(d+"T00:00:00")-new Date(today()+"T00:00:00"))/864e5);
-function addMonths(d,m){const x=new Date(d+"T00:00:00");x.setMonth(x.getMonth()+m);return x.toISOString().slice(0,10)}
+function addMonths(d,m){const x=new Date(d+"T00:00:00"),day=x.getDate();x.setDate(1);x.setMonth(x.getMonth()+m);x.setDate(Math.min(day,new Date(x.getFullYear(),x.getMonth()+1,0).getDate()));return ymd(x)}
 CATS.forEach(c=>{$("cat").add(new Option(c,c));$("fc").add(new Option(c,c))});
 function badges(r){let h="";
  if(r.ret){const n=days(r.ret);h+=n<0?'<span class="pill b">Return window closed</span>':`<span class="pill ${n<=5?'w':'g'}">Return window open: ${n}d left</span>`}
@@ -87,7 +96,7 @@ function render(){
  $("items").innerHTML=L.length?L.map(r=>`<div class="card"><div class="top"><div><b>${esc(r.store)}</b><div class="mut">${esc(r.cat)} · ${r.date} · ${esc(r.pay)}</div></div><div class="amt">${money(r.amt)}</div></div>
  ${r.desc?`<div>${esc(r.desc)}</div>`:""}${r.tax?`<div class="mut">Tax ${money(r.tax)}</div>`:""}${r.notes?`<div class="mut">${esc(r.notes)}</div>`:""}
  ${(r.tags||"").split(",").filter(t=>t.trim()).map(t=>`<span class="pill">#${esc(t.trim())}</span>`).join("")}${badges(r)}
- ${r.photo?`<img class="th" src="${r.photo}" alt="Receipt">`:""}
+ ${r.photo?`<img class="th" src="${ps(r.photo)}" alt="Receipt">`:""}
  <div class="row" style="margin-top:8px"><button class="btn" onclick="edit('${r.id}')">Edit</button><button class="btn" onclick="del('${r.id}')">Delete</button></div></div>`).join(""):'<div class="card mut">No receipts yet. Tap “Add receipt”.</div>';
  const tot=data.reduce((s,r)=>s+r.amt,0),by={};data.forEach(r=>by[r.cat]=(by[r.cat]||0)+r.amt);
  const e=Object.entries(by).sort((a,b)=>b[1]-a[1]),mxv=e.length?e[0][1]:1;
@@ -101,22 +110,26 @@ document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{$("form").classList.
 function openForm(r){editId=r?r.id:null;photo=r?r.photo||"":"";$("ftitle").textContent=r?"Edit receipt":"New receipt";
  const v=r||{store:"",cat:CATS[0],date:today(),amt:"",tax:"",desc:"",pay:"Credit card",tags:"",notes:"",ret:"",wm:0,wp:""};
  for(const k of["store","cat","date","amt","tax","desc","pay","tags","notes","ret","wm","wp"])$(k).value=v[k]??"";
- $("prev").src=photo;$("prev").classList.toggle("hide",!photo);$("form").classList.remove("hide");$("form").scrollIntoView()}
+ $("prev").src=ps(photo);$("prev").classList.toggle("hide",!photo);$("form").classList.remove("hide");$("form").scrollIntoView()}
 $("addBtn").onclick=()=>openForm();$("cancel").onclick=()=>$("form").classList.add("hide");
 window.edit=id=>openForm(data.find(r=>r.id===id));
 window.del=id=>{if(confirmDel(id)){}};
-let pend=null;function confirmDel(id){const b=document.querySelector(`button[onclick="del('${id}')"]`);if(pend===id){data=data.filter(r=>r.id!==id);persist();render();pend=null;return true}pend=id;b.textContent="Tap again to delete";setTimeout(()=>{pend=null;render()},3000);return false}
+let pend=null;function confirmDel(id){const b=document.querySelector(`button[onclick="del('${id}')"]`);if(pend===id){const x=data.find(r=>r.id===id);if(x&&x.photo)fetch("/api/photo/"+x.photo,{method:"DELETE"});data=data.filter(r=>r.id!==id);persist();render();pend=null;return true}pend=id;b.textContent="Tap again to delete";setTimeout(()=>{pend=null;render()},3000);return false}
 $("camBtn").onclick=()=>$("cam").click();$("upBtn").onclick=()=>$("up").click();
 function load(f){if(!f)return;const img=new Image(),u=URL.createObjectURL(f);img.onload=()=>{const s=Math.min(1,900/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=img.width*s;c.height=img.height*s;c.getContext("2d").drawImage(img,0,0,c.width,c.height);photo=c.toDataURL("image/jpeg",.6);$("prev").src=photo;$("prev").classList.remove("hide");URL.revokeObjectURL(u)};img.src=u}
 $("cam").onchange=e=>load(e.target.files[0]);$("up").onchange=e=>load(e.target.files[0]);
-$("save").onclick=()=>{if(!$("store").value.trim()||!$("date").value||$("amt").value===""){alert("Store, date and total are required.");return}
- const r={id:editId||Date.now().toString(36),photo};for(const k of["store","cat","date","desc","pay","tags","notes","ret","wp"])r[k]=$(k).value.trim();
+$("save").onclick=async()=>{if(!$("store").value.trim()||!$("date").value||$("amt").value===""){alert("Store, date and total are required.");return}
+ let pid=photo;try{if(photo.startsWith("data:"))pid=await upPhoto(photo)}catch(e){alert("Photo upload failed: "+e.message);return}
+ const prevR=editId?data.find(x=>x.id===editId):null;if(prevR&&prevR.photo&&prevR.photo!==pid)fetch("/api/photo/"+prevR.photo,{method:"DELETE"});
+ const r={id:editId||Date.now().toString(36),photo:pid};for(const k of["store","cat","date","desc","pay","tags","notes","ret","wp"])r[k]=$(k).value.trim();
  r.amt=+$("amt").value;r.tax=+$("tax").value||0;r.wm=+$("wm").value||0;
  data=editId?data.map(x=>x.id===editId?r:x):[r,...data];persist();$("form").classList.add("hide");render()};
 $("csv").onclick=()=>{const h=["Date","Store","Category","Total","Tax","Payment","Description","Tags","Notes","Return deadline","Warranty months"];
  const q=s=>'"'+String(s??"").replace(/"/g,'""')+'"';
  const t=[h.join(",")].concat(data.map(r=>[r.date,r.store,r.cat,r.amt,r.tax,r.pay,r.desc,r.tags,r.notes,r.ret,r.wm].map(q).join(","))).join("\n");
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download="receipts.csv";a.click()};
-$("print").onclick=()=>alert("To save as PDF, use the artifact's Export → PDF.");
+$("print").onclick=()=>window.print();
+$("outBtn").onclick=async()=>{await fetch("/logout",{method:"POST"});location="/login"};
+loadData();
 render();
 </script></body></html>
